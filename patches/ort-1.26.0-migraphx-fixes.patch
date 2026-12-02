@@ -1,0 +1,33 @@
+diff --git a/onnxruntime/core/providers/migraphx/migraphx_execution_provider.cc b/onnxruntime/core/providers/migraphx/migraphx_execution_provider.cc
+index 8908013..f4cdb0b 100644
+--- a/onnxruntime/core/providers/migraphx/migraphx_execution_provider.cc
++++ b/onnxruntime/core/providers/migraphx/migraphx_execution_provider.cc
+@@ -752,7 +752,14 @@ std::unique_ptr<IndexedSubGraph> MIGraphXExecutionProvider::GetSubGraph(const st
+     if (node->GetOutputEdgesCount() > node->OutputDefs().size()) {
+       for (auto it = node->OutputEdgesBegin(), end = node->OutputEdgesEnd(); it != end; ++it) {
+         const auto& node_idx = it->GetNode().Index();
+-        const auto& output = (it->GetNode()).InputDefs()[it->GetDstArgIndex()];
++        const auto& dst_node_ref = it->GetNode();
++        const int dst_arg_idx = it->GetDstArgIndex();
++        const int dst_num_inputs = static_cast<int>(dst_node_ref.InputDefs().size());
++        // The edge may point at an implicit input (nested-subgraph outer-scope value),
++        // whose index continues after the explicit inputs.
++        const NodeArg* output = (dst_arg_idx < dst_num_inputs)
++                                    ? dst_node_ref.InputDefs()[dst_arg_idx]
++                                    : dst_node_ref.ImplicitInputDefs()[dst_arg_idx - dst_num_inputs];
+         if (node_set.find(node_idx) != node_set.end()) {
+           const auto& iter = fused_inputs.find(output);
+           if (iter != fused_inputs.end()) {
+@@ -1078,6 +1085,12 @@ MIGraphXExecutionProvider::GetCapability(const onnxruntime::GraphViewer& graph_v
+                                          const IKernelLookup& /*kernel_lookup*/,
+                                          const GraphOptimizerRegistry& /* graph_optimizer_registry */,
+                                          IResourceAccountant* /* resource_accountant */) const {
++  // Nested graphs (bodies of If/Loop/Scan) are compiled as part of the parent node, so
++  // creating a separate fused kernel inside the body leaves MIGraphX with an operator it
++  // cannot parse.
++  if (graph_viewer.IsSubgraph()) {
++    return {};
++  }
+   std::vector<std::unique_ptr<ComputeCapability>> result;
+   auto model = graph_viewer.CreateModel(*GetLogger());
+   auto model_proto = model->ToProto();

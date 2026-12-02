@@ -1,0 +1,45 @@
+diff --git a/onnxruntime/core/common/semver.h b/onnxruntime/core/common/semver.h
+index a07c24f..5c2080c 100644
+--- a/onnxruntime/core/common/semver.h
++++ b/onnxruntime/core/common/semver.h
+@@ -6,6 +6,7 @@
+ #include <optional>
+ #include <string_view>
+ 
++#include <cstdint>
+ #include "core/common/status.h"
+ 
+ namespace onnxruntime {
+diff --git a/onnxruntime/core/providers/migraphx/migraphx_execution_provider.cc b/onnxruntime/core/providers/migraphx/migraphx_execution_provider.cc
+index a593478..dfd76bc 100644
+--- a/onnxruntime/core/providers/migraphx/migraphx_execution_provider.cc
++++ b/onnxruntime/core/providers/migraphx/migraphx_execution_provider.cc
+@@ -748,7 +748,14 @@ std::unique_ptr<IndexedSubGraph> MIGraphXExecutionProvider::GetSubGraph(const st
+     if (node->GetOutputEdgesCount() > node->OutputDefs().size()) {
+       for (auto it = node->OutputEdgesBegin(), end = node->OutputEdgesEnd(); it != end; ++it) {
+         const auto& node_idx = it->GetNode().Index();
+-        const auto& output = (it->GetNode()).InputDefs()[it->GetDstArgIndex()];
++        const auto& dst_node_ref = it->GetNode();
++        const int dst_arg_idx = it->GetDstArgIndex();
++        const int dst_num_inputs = static_cast<int>(dst_node_ref.InputDefs().size());
++        // The edge may point at an implicit input (nested-subgraph outer-scope value),
++        // whose index continues after the explicit inputs.
++        const NodeArg* output = (dst_arg_idx < dst_num_inputs)
++                                    ? dst_node_ref.InputDefs()[dst_arg_idx]
++                                    : dst_node_ref.ImplicitInputDefs()[dst_arg_idx - dst_num_inputs];
+         if (node_set.find(node_idx) != node_set.end()) {
+           const auto& iter = fused_inputs.find(output);
+           if (iter != fused_inputs.end()) {
+@@ -1064,6 +1071,12 @@ MIGraphXExecutionProvider::GetCapability(const onnxruntime::GraphViewer& graph_v
+                                          const IKernelLookup& /*kernel_lookup*/,
+                                          const GraphOptimizerRegistry& /* graph_optimizer_registry */,
+                                          IResourceAccountant* /* resource_accountant */) const {
++  // Nested graphs (bodies of If/Loop/Scan) are compiled as part of the parent node, so
++  // creating a separate fused kernel inside the body leaves MIGraphX with an operator it
++  // cannot parse.
++  if (graph_viewer.IsSubgraph()) {
++    return {};
++  }
+   std::vector<std::unique_ptr<ComputeCapability>> result;
+   auto model = graph_viewer.CreateModel(*GetLogger());
+   auto model_proto = model->ToProto();

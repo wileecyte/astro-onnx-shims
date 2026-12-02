@@ -1,0 +1,12 @@
+#!/bin/bash
+# RC-Astro CLI on an AMD GPU via its experimental MIGraphX hook (see README, Part 5).
+FAKECUDA_DIR="${FAKECUDA_DIR:-$HOME/.local/lib/amd-gpu-astro/fakecuda}"
+export RCASTRO_EXPERIMENTAL_MIGRAPHX=1
+export ORT_MIGRAPHX_MODEL_CACHE_PATH="${ORT_MIGRAPHX_MODEL_CACHE_PATH:-$HOME/.cache/rcastro-migx}"
+mkdir -p "$ORT_MIGRAPHX_MODEL_CACHE_PATH"
+export LD_LIBRARY_PATH="$FAKECUDA_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+# MIGraphX 2.15 generates an invalid fused concat kernel for the BlurXTerminator network on gfx1201
+if [ "$1" = "bxt" ]; then
+  export MIGRAPHX_DISABLE_PASSES=fuse_concat
+fi
+exec /opt/rc-astro/rc-astro "$@"

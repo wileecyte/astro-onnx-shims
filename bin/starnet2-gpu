@@ -1,0 +1,9 @@
+#!/bin/bash
+# StarNet2 on an AMD GPU via ONNX Runtime 1.26.0 + MIGraphX (see README).
+ORT_MIGX_DIR="${ORT_MIGX_DIR:-$HOME/.local/lib/amd-gpu-astro/ort-1.26.0}"
+SHIM="${SHIM:-$HOME/.local/lib/amd-gpu-astro/shim.so}"
+export ORT_MIGRAPHX_MODEL_CACHE_PATH="${ORT_MIGRAPHX_MODEL_CACHE_PATH:-$HOME/.cache/starnet-migx}"
+mkdir -p "$ORT_MIGRAPHX_MODEL_CACHE_PATH"
+export LD_LIBRARY_PATH="$ORT_MIGX_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export LD_PRELOAD="$SHIM${LD_PRELOAD:+:$LD_PRELOAD}"
+exec /opt/StarNetv2CLI/starnet2 "$@"
