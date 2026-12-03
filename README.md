@@ -30,14 +30,18 @@ All three RC-Astro tools run on the GPU. In every comparison made, GPU output ma
 | `src/fakecuda.c` | Four-function stub `libcuda.so.1` that lets RC-Astro's device probe reach its MIGraphX hook (Part 5) |
 | `bin/starnet2-gpu`, `bin/deepsnr-gpu`, `bin/rc-astro-gpu` | Wrapper scripts to put on your `PATH` (Parts 4 and 5) |
 | `patches/` | The two MIGraphX provider fixes as patch files (Part 3) |
-| `Makefile` | Builds the shim and the stub; `make install` copies the wrappers to `~/.local/bin` |
+| `Makefile` | Builds the shim and the stub, copies the built ORT libraries into place, patches and installs the RC-Astro provider, installs the wrappers (`make help` lists the targets) |
 
 Quick start, after building the ONNX Runtime provider libraries described in Parts 1 and 5:
 
 ```bash
-make ORT_SRC=$ORT_SRC   # ORT_SRC is the folder holding your ORT source trees (see Prerequisites)
-make install
+export ORT_SRC=...                 # the folder holding your ORT source trees (see Prerequisites)
+make ORT_SRC=$ORT_SRC full
 ```
+
+`make full` needs both ONNX Runtime builds to exist already. It checks for the `.so` files and stops with a message if one is missing. It then builds the shim and the stub, copies the 1.26.0 libraries into `~/.local/lib/amd-gpu-astro/ort-1.26.0`, runs `patchelf` on a copy of the 1.23.2 provider and installs it into `/opt/rc-astro` (using `sudo` only if that folder is not writable), and installs the wrappers. The steps are also available one at a time: `make install`, `make install-ort-1.26.0`, `make install-rcastro`. `make src-1.26.0 build-1.26.0 src-1.23.2 build-1.23.2` clone, patch and build the two trees with the commands from Parts 1 and 5, if you would rather not do that by hand. Override `RCASTRO_DIR`, `LIBDIR` or `ROCM` on the command line if your layout differs.
+
+The manual steps below show what each target does.
 
 The wrappers read `ORT_MIGX_DIR`, `SHIM` and `FAKECUDA_DIR` from the environment and default to the folder layout used in this document (`~/.local/lib/amd-gpu-astro/ort-1.26.0`, `~/.local/lib/amd-gpu-astro/shim.so`, `~/.local/lib/amd-gpu-astro/fakecuda`).
 
@@ -119,7 +123,7 @@ Expect a long compile. Early in the log, the symbol generation step should list 
 
 ### Collect the libraries
 
-The build tree holds three files you need. Copy them into one folder, naming the core library the way the apps expect (`libonnxruntime.so.1`):
+The build tree holds three files you need. Depending on the build, the core library is called `libonnxruntime.so.1.26.0` or just `libonnxruntime.so`. Copy them into one folder, naming the core library the way the apps expect (`libonnxruntime.so.1`):
 
 ```bash
 mkdir -p ~/.local/lib/amd-gpu-astro/ort-1.26.0
